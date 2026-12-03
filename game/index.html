@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crossweave — weave words into a crossword</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body {
+    background: #efe6cf;
+    color: #2b2620;
+    font-family: Georgia, "Times New Roman", serif;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #app { width: 1280px; height: 800px; padding: 12px 24px; display: flex; flex-direction: column; }
+  header { display: flex; align-items: baseline; gap: 16px; border-bottom: 3px solid #2b2620; padding-bottom: 6px; }
+  header h1 { margin: 0; font-size: 30px; letter-spacing: 4px; }
+  header h1 span { color: #0f766e; }
+  header p { margin: 0; font-style: italic; font-size: 16px; color: #6b5d4f; }
+  header .best { margin-left: auto; font-size: 15px; }
+  header .best b { font-size: 20px; color: #0f766e; }
+  main { flex: 1; display: flex; gap: 24px; padding-top: 10px; min-height: 0; }
+  /* Board */
+  #board-wrap { flex: 0 0 560px; }
+  #board {
+    display: grid; grid-template-columns: repeat(9, 58px); grid-template-rows: repeat(9, 58px);
+    gap: 4px; background: #2b2620; padding: 6px; border-radius: 8px;
+    box-shadow: 0 6px 0 rgba(43,38,32,.25);
+  }
+  .cell {
+    width: 58px; height: 58px; border: none; border-radius: 4px; cursor: pointer;
+    background: #fffdf6; color: #2b2620; font-family: Georgia, serif;
+    font-size: 30px; font-weight: bold; padding: 0; line-height: 1;
+  }
+  .cell:hover { background: #ffe9a8; }
+  .cell.filled { background: #0f766e; color: #fff; }
+  .cell.star { background: #ffe9a8; color: #b45309; font-size: 22px; }
+  .cell.center { background: #ffd166; }
+  .cell.anchor { outline: 4px solid #d97706; outline-offset: -2px; }
+  .cell.last { box-shadow: inset 0 0 0 3px #f59e0b; }
+  .cell.hint { background: #bfdbfe; }
+  .cell.preview-ok { background: #a7f3d0; }
+  .cell.preview-bad { background: #fecaca; }
+  .cell.filled.preview-ok, .cell.filled.preview-bad { filter: brightness(1.15); }
+  #legend { margin-top: 8px; font-size: 13px; color: #6b5d4f; line-height: 1.4; white-space: nowrap; }
+  #legend b { color: #2b2620; }
+  /* Side panel */
+  #side { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .stats { display: flex; gap: 10px; }
+  .stat { flex: 1; background: #fffdf6; border: 2px solid #2b2620; border-radius: 8px; padding: 6px 12px; }
+  .stat .label { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: #6b5d4f; }
+  .stat .value { font-size: 24px; font-weight: bold; }
+  #target-bar-wrap { height: 10px; background: #fffdf6; border: 2px solid #2b2620; border-radius: 6px; overflow: hidden; }
+  #target-bar { height: 100%; width: 0%; background: #0f766e; transition: width .3s; }
+  .message { min-height: 40px; padding: 6px 12px; border-radius: 8px; font-size: 15px; line-height: 1.35; background: #fffdf6; border: 2px solid #d8cdb4; }
+  .message.good { border-color: #0f766e; background: #d1fae5; }
+  .message.error { border-color: #b91c1c; background: #fee2e2; }
+  #word-row { display: flex; gap: 8px; }
+  #word-input {
+    flex: 1; font-family: Georgia, serif; font-size: 24px; font-weight: bold; letter-spacing: 6px;
+    text-transform: uppercase; padding: 6px 12px; border: 2px solid #2b2620; border-radius: 8px;
+    background: #fffdf6; color: #2b2620; min-width: 0;
+  }
+  #word-input:focus { outline: 3px solid #d97706; }
+  button.action {
+    font-family: Georgia, serif; font-size: 16px; font-weight: bold; cursor: pointer;
+    border: 2px solid #2b2620; border-radius: 8px; padding: 8px 14px; background: #fffdf6; color: #2b2620;
+  }
+  button.action:hover:not(:disabled) { background: #ffe9a8; }
+  button.action:disabled { opacity: .45; cursor: default; }
+  #place-btn { background: #0f766e; color: #fff; }
+  #place-btn:hover:not(:disabled) { background: #115e59; }
+  #preview-line { min-height: 18px; font-size: 14px; font-style: italic; color: #6b5d4f; }
+  #rack { display: flex; gap: 8px; }
+  .tile {
+    width: 56px; height: 56px; border: 2px solid #2b2620; border-radius: 8px; cursor: pointer;
+    background: #ffd166; color: #2b2620; font-family: Georgia, serif; font-size: 28px; font-weight: bold;
+    box-shadow: 0 4px 0 rgba(43,38,32,.35);
+  }
+  .tile:hover { transform: translateY(-3px); }
+  .tile:active { transform: translateY(2px); box-shadow: none; }
+  #rack-hint { font-size: 13px; color: #6b5d4f; }
+  #btn-row { display: flex; gap: 8px; align-items: center; }
+  #btn-row .spacer { flex: 1; }
+  #btn-row .count { font-size: 14px; color: #6b5d4f; }
+  #played { flex: 1; min-height: 0; background: #fffdf6; border: 2px solid #d8cdb4; border-radius: 8px; padding: 8px 12px; overflow: hidden; }
+  #played h2 { margin: 0 0 6px; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: #6b5d4f; }
+  #played-list { margin: 0; padding: 0; list-style: none; font-size: 15px; line-height: 1.5; }
+  #played-list li { display: flex; justify-content: space-between; border-bottom: 1px dashed #d8cdb4; }
+  #played-list li.empty { color: #6b5d4f; font-style: italic; border: none; display: block; }
+  /* Overlays */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(43,38,32,.82);
+    display: flex; align-items: center; justify-content: center; z-index: 10;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    width: 720px; max-height: 760px; overflow: auto; background: #fffdf6; color: #2b2620;
+    border: 3px solid #2b2620; border-radius: 12px; padding: 28px 36px;
+    box-shadow: 0 12px 0 rgba(0,0,0,.35);
+  }
+  .card h2 { margin: 0; font-size: 40px; letter-spacing: 4px; text-align: center; }
+  .card h2 span { color: #0f766e; }
+  .card .tagline { text-align: center; font-style: italic; font-size: 18px; margin: 6px 0 18px; }
+  .card h3 { margin: 16px 0 6px; font-size: 17px; letter-spacing: 1px; text-transform: uppercase; color: #0f766e; }
+  .card ol, .card ul { margin: 0; padding-left: 22px; font-size: 17px; line-height: 1.65; }
+  .card .twist { background: #fef3c7; border: 2px dashed #d97706; border-radius: 8px; padding: 10px 14px; font-size: 17px; line-height: 1.5; margin-top: 14px; }
+  .card .big-btn {
+    display: block; margin: 20px auto 0; font-family: Georgia, serif; font-size: 22px; font-weight: bold;
+    cursor: pointer; border: 3px solid #2b2620; border-radius: 10px; padding: 12px 36px;
+    background: #0f766e; color: #fff; box-shadow: 0 5px 0 rgba(43,38,32,.4);
+  }
+  .card .big-btn:hover { background: #115e59; }
+  .card .fine { text-align: center; color: #6b5d4f; font-size: 14px; margin-top: 12px; }
+  #end-words { columns: 2; }
+  #end-words li { break-inside: avoid; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>CROSS<span>WEAVE</span></h1>
+    <p>Weave words into a crossword — every word must cross one already on the board.</p>
+    <div class="best">Best <b id="best-value">0</b></div>
+  </header>
+  <main>
+    <section id="board-wrap">
+      <div id="board" role="grid" aria-label="Crossword board"></div>
+      <p id="legend"><b>★</b> centre &amp; gold: double letter &nbsp;·&nbsp; <b>Orange outline</b>: your word's start &nbsp;·&nbsp; <b>Green</b>: the word fits</p>
+    </section>
+    <section id="side">
+      <div class="stats">
+        <div class="stat"><div class="label" id="level-label">Level 1 of 3</div><div class="value" id="score-value">0</div></div>
+        <div class="stat"><div class="label">Level target</div><div class="value" id="target-value">0 / 50 pts</div></div>
+        <div class="stat"><div class="label">Words</div><div class="value" id="words-left">8 words left</div></div>
+      </div>
+      <div id="target-bar-wrap"><div id="target-bar"></div></div>
+      <div id="message" class="message info">Click a square, then type a word.</div>
+      <div id="word-row">
+        <input id="word-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" placeholder="TYPE A WORD" aria-label="Word to place">
+        <button id="dir-btn" class="action" type="button">→ Across</button>
+        <button id="place-btn" class="action" type="button">Place ⏎</button>
+      </div>
+      <div id="preview-line"></div>
+      <div id="rack" aria-label="Letter rack"></div>
+      <div id="rack-hint">Tap rack letters to spell, or type on your keyboard. Letters already on the board are free — only new letters come from your rack.</div>
+      <div id="btn-row">
+        <button id="hint-btn" class="action" type="button">💡 Hint</button>
+        <button id="swap-btn" class="action" type="button">⇄ Swap rack</button>
+        <span class="spacer"></span>
+        <span class="count" id="hints-left">Hints 3</span>
+        <span class="count" id="swaps-left">Swaps 3</span>
+      </div>
+      <div id="played">
+        <h2>Words this level</h2>
+        <ul id="played-list"></ul>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="title-screen" class="overlay">
+  <div class="card">
+    <h2>CROSS<span>WEAVE</span></h2>
+    <p class="tagline">Weave words into a crossword — every word must cross one already on the board.</p>
+    <h3>How to play</h3>
+    <ol>
+      <li><b>Click a square</b> on the board — that is where your word starts. The first word must cross the ★ in the middle.</li>
+      <li><b>Type a word</b> (or tap your rack letters). New letters come from your rack; letters already on the board are free.</li>
+      <li><b>Place it</b> with Enter or the Place button. Every word after the first must cross a word on the board at a shared letter.</li>
+      <li>Score the level target in 8 words to clear it. Three levels, rising targets.</li>
+    </ol>
+    <h3>Controls</h3>
+    <ul>
+      <li><b>Click</b> a square to move the start · <b>→ Across / ↓ Down</b> button or <b>Tab</b> flips direction</li>
+      <li><b>Enter</b> places the word · <b>Backspace</b> deletes a letter · <b>Esc</b> clears it</li>
+      <li><b>Hint</b> shows the best fitting word (3 per level) · <b>Swap rack</b> deals fresh letters (3 per level)</li>
+    </ul>
+    <div class="twist"><b>The twist:</b> you are not filling a crossword — you are <i>growing</i> one. Every word you place becomes the crossing your next word must use, so a clever long word opens the board and a careless one walls it shut. Crossings pay +5, gold squares double a letter, and 5+ letter words earn a length bonus.</div>
+    <button id="start-btn" class="big-btn" type="button">▶ &nbsp;Start weaving</button>
+    <p class="fine">A small, complete, original word game — no install, no network, keyboard and mouse.</p>
+  </div>
+</div>
+
+<div id="end-screen" class="overlay hidden">
+  <div class="card">
+    <h2 id="end-title">Level clear!</h2>
+    <p class="tagline" id="end-sub"></p>
+    <p class="tagline" id="end-score" style="font-style:normal;font-weight:bold"></p>
+    <h3>Words this level</h3>
+    <ul id="end-words"></ul>
+    <button id="end-btn" class="big-btn" type="button">Next level</button>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
